@@ -31,6 +31,8 @@ Poisson traffic generation, temporal assertions and cross coverage are in `hw_ve
 
 ## Run the checks
 
+Use Python 3.12 to match the container tests. The Python package requires Python 3.11+ because it depends on cocotb-coverage 2.0.
+
 On Linux x86-64 with Podman, the full script uses a disposable copy of the shared package, tests and hash-pinned wheels. The image supplies Python 3.12, cocotb and pytest. Network access is needed only to acquire the image and wheels. Point `HW_VERIFY_WHEELS` at an existing wheel directory for offline verification.
 
 ```bash

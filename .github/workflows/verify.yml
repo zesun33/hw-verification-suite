@@ -8,20 +8,25 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12']
     steps:
       - uses: actions/checkout@v4
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: ${{ matrix.python }}
 
       - name: Install dependencies
         run: |
           pip install --upgrade pip
-          pip install pytest pyuvm cocotb cocotb-coverage
+          python -m pip install ".[dev]"
+          python -m pip check
 
       - name: Run VIP regression
-        run: |
-          PYTHONPATH=. pytest -v tests/
+        working-directory: ${{ runner.temp }}
+        run: python -m pytest --import-mode=importlib -v "$GITHUB_WORKSPACE/tests"
