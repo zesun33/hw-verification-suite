@@ -4,6 +4,26 @@ from pyuvm import uvm_scoreboard, uvm_tlm_analysis_fifo
 from hw_verification.vip.lif.lif_coverage import sample_egress_coverage, get_coverage_summary
 
 
+def cycle_mismatch(reference, item):
+    """Advance an independently supplied bit-accurate tile model exactly once."""
+    if item.reset:
+        reference.reset()
+        expected = (0, 0, [0] * 8)
+    else:
+        reference.v_threshold = item.threshold
+        reference.v_rest = item.rest
+        spikes, membranes, refractory = reference.step(**item.inputs)
+        expected = (
+            sum(bit << n for n, bit in enumerate(spikes)),
+            sum(bit << n for n, bit in enumerate(refractory)),
+            list(membranes),
+        )
+    actual = (item.spike_mask, item.refractory_mask, item.membranes)
+    if expected != actual:
+        return f"spikes, refractory, membrane expected {expected}, sampled {actual}"
+    return None
+
+
 class LifTileScoreboard(uvm_scoreboard):
     """UVM Scoreboard verifying golden model match and protocol invariants."""
 
@@ -15,13 +35,25 @@ class LifTileScoreboard(uvm_scoreboard):
         self.protocol_violations = 0
         self.golden_mismatches = 0
         self.prev_refractory_mask = 0
+        self.reference = None
+        self.output_pairs = set()
 
     async def run_phase(self):
         while True:
             item = await self.fifo_mon.get()
+            if self.reference is None:
+                raise AssertionError("connect an independent tile reference before starting")
             self.total_transactions += 1
+            mismatch = cycle_mismatch(self.reference, item)
+            if mismatch:
+                self.golden_mismatches += 1
+                self.logger.error(f"cycle {self.total_transactions}: {mismatch}")
+            if item.reset:
+                self.prev_refractory_mask = 0
+                continue
             spikes = bin(item.spike_mask).count("1")
             self.total_spikes_observed += spikes
+            self.output_pairs.add((spikes, item.refractory_mask.bit_count()))
 
             # Sample functional egress coverage
             sample_egress_coverage(item)
@@ -42,6 +74,7 @@ class LifTileScoreboard(uvm_scoreboard):
 
     def check_phase(self):
         super().check_phase()
+        assert self.total_transactions > 0, "no sampled tile cycles"
         assert self.protocol_violations == 0, (
             f"Scoreboard detected {self.protocol_violations} refractory protocol violations!"
         )

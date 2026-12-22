@@ -49,50 +49,30 @@ run_gate_1() {
 
 run_gate_2() {
   echo "--- Gate 2: Static Quality & Syntax Check ---"
-  python3 -m py_compile $(find hw_verification tests -name "*.py") || fail 2 "Python syntax check failed"
+  python3 -B -c 'from pathlib import Path
+for root in ("hw_verification", "tests"):
+    for path in Path(root).rglob("*.py"):
+        compile(path.read_bytes(), str(path), "exec")' || fail 2 "Python syntax check failed"
   pass 2 "Python syntax validated cleanly across all modules"
 }
 
 run_gate_3() {
   echo "--- Gate 3: Unit Tests (VIP Testbenches) ---"
   if [ "${QUICK}" = "1" ]; then
-    pass 3 "VIP unit tests skipped (--quick)"
+    echo "[SKIP] VIP unit tests skipped (--quick)"
     return 0
   fi
-  if command -v podman >/dev/null 2>&1; then
-    podman run --rm -v "${ROOT_DIR}/..:/workspace:Z" -w /workspace/hw-verification-suite localhost/zesun33/verilog python3 -m pytest -v tests/ || fail 3 "VIP unit tests failed in container"
-  elif python3 -m pytest --version >/dev/null 2>&1; then
-    PYTHONPATH=. python3 -m pytest -v tests/ || fail 3 "VIP unit tests failed"
-  else
-    fail 3 "Neither podman nor pytest available to execute tests"
-  fi
+  bash scripts/run-profile.sh vip || fail 3 "vip check failed"
   pass 3 "VIP unit tests passed cleanly"
 }
 
 run_gate_4() {
   echo "--- Gate 4: VIP Package Contracts & Exports ---"
   if [ "${QUICK}" = "1" ]; then
-    pass 4 "VIP export check skipped (--quick)"
+    echo "[SKIP] VIP export check skipped (--quick)"
     return 0
   fi
-  if command -v podman >/dev/null 2>&1; then
-    podman run --rm -v "${ROOT_DIR}/..:/workspace:Z" -w /workspace/hw-verification-suite localhost/zesun33/verilog python3 -c '
-from hw_verification.vip.common import PoissonSpikeGenerator, TemporalAssertionChecker
-from hw_verification.vip.aer import AerPacketSeqItem, AerRouterScoreboard
-from hw_verification.vip.lif import (
-    LifTileDriver,
-    LifTileMonitor,
-    LifTileScoreboard,
-    sample_stimulus_coverage,
-    sample_egress_coverage,
-    get_coverage_summary,
-    TileConfigSequence,
-    PoissonCRVSequence,
-    DirectedCornerCoverageSequence,
-)
-print("All VIP modules and classes imported successfully")
-' || fail 4 "VIP export contract check failed"
-  fi
+  bash scripts/run-profile.sh exports || fail 4 "exports check failed"
   pass 4 "VIP export contracts validated"
 }
 
@@ -117,7 +97,7 @@ case "${GATE}" in
     run_gate_4
     run_gate_5
     echo ""
-    echo -e "\033[0;32m=== All Gates Cleared: hw-verification-suite Verified ===\033[0m"
+    echo -e "\033[0;32m=== Verification complete, see skipped gates above ===\033[0m"
     ;;
   *)
     fail "?" "Unknown gate: ${GATE}"

@@ -1,0 +1,4 @@
+# Linux x86-64, Python 3.12, ghcr.io/zesun33/verilog:v0.2.0
+pyuvm==5.0.0 --hash=sha256:9165a06b5544b1a33af242b0c4cdfc5f3e5d3e6463aeef69a35884a8bd6a91cd
+cocotb-coverage==2.0 --hash=sha256:1f65a15f7431b254bcb5f5a5d1b4676c5e89919546de4faaa4dbfda86f8300cb
+PyYAML==6.0.5 --hash=sha256:16aa9de7f6e3f71936a4bd131b00fe968a35c5964ae7a2af6395c69686860426

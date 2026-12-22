@@ -12,7 +12,7 @@ Reuse Python testbench components for LIF neuron tiles and AER routing.
 
 **What to expect:** Reusable Python drivers, monitors, scoreboards, and stimulus/coverage utilities.
 
-**Current scope:** Python verification components for specific interfaces. Adapting them to another design requires matching its signals and timing; quick checks skip simulation.
+**Current scope:** The PyUVM scoreboard checks spikes, refractory state and membrane values. Packet ledgers cover missing, duplicated and stalled events.
 
 **Start here:** [LIF scoreboard](hw_verification/vip/lif/lif_scoreboard.py).
 
@@ -21,55 +21,23 @@ Reuse Python testbench components for LIF neuron tiles and AER routing.
 [Choose another project](https://github.com/zesun33/personal-projects/blob/main/GETTING_STARTED.md).
 <!-- END GENERATED PROJECT GUIDE -->
 
-> Centralized IEEE 1800.2 PyUVM & Cocotb Verification IP (VIP) Suite for Neuromorphic & Hardware Accelerators.
+## Verification IP
 
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
-[![Methodology: UVM 1.2](https://img.shields.io/badge/Methodology-IEEE%201800.2%20UVM-purple)](#)
+The [tile monitor](hw_verification/vip/lif/lif_monitor.py) samples actual configuration writes, axons and timestep requests at the rising edge. After the simulator settles, it reads the spike mask, refractory mask and signed membrane potential of each neuron. The [scoreboard](hw_verification/vip/lif/lif_scoreboard.py) advances an independent model for each sample, records differences and rejects a run with mismatches or no transactions. The test environment sets `scoreboard.reference` during connection. The model must implement `reset()`, `step(**inputs)` and writable threshold and rest settings. The [LIF tile model](https://github.com/zesun33/lif-spiking-core/blob/main/tests/golden_lif_model.py) supplies this interface.
 
----
+The [AER ledger](hw_verification/vip/aer/ledger.py) accepts an expected packet for each modeled event. It counts equal payloads separately, checks that stalled offers retain valid and data, and rejects unexpected or undelivered packets. The routing predictor independently checks which port is correct for X-then-Y routing. The ledger alone cannot distinguish the order of identical payloads. Use a queue per source when order matters.
 
-## 1. Overview
+Poisson traffic generation, temporal assertions and cross coverage are in `hw_verification/vip`. Raw coverage includes structurally unreachable pairs for some parameter settings. Report configurations and reachable bins separately.
 
-`hw-verification-suite` is the centralized, reusable Verification IP (VIP) hub providing reusable stimulus, checking, and coverage components for neuromorphic designs:
+## Run the checks
 
-- **AER 2D Mesh NoC VIP (`hw_verification/vip/aer/`)**: Dimension-Order Routing (DOR) scoreboards, virtual-cut-through protocol checkers, and 2D spatial cross-coverage collectors.
-- **LIF Neuromorphic Core VIP (`hw_verification/vip/lif/`)**: Synaptic configuration drivers, membrane potential golden models, SVA temporal refractory assertions, and firing density cross-coverage.
-- **Common Behavioral Generators (`hw_verification/vip/common/`)**: Biological Poisson spike generators, temporal implication checkers, and coverage reporting utilities.
-
----
-
-## 2. Directory Structure
-
-```text
-hw-verification-suite/
-├── hw_verification/
-│   ├── vip/
-│   │   ├── aer/            # Address Event Representation VIP
-│   │   │   ├── seq_item.py # 16-bit encoded AER spike packets
-│   │   │   ├── scoreboard.py # Deadlock-free DOR routing checker
-│   │   │   └── coverage.py # 2D mesh spatial distribution bins
-│   │   ├── lif/            # Neuromorphic Spiking Core VIP
-│   │   │   ├── lif_seq_item.py # Synaptic config & spike vectors
-│   │   │   ├── lif_driver.py   # Synchronous BFM
-│   │   │   ├── lif_monitor.py  # Passive egress observer
-│   │   │   ├── lif_scoreboard.py # Golden model & SVA assertion
-│   │   │   └── lif_coverage.py # Firing & refractory cross-coverage
-│   │   └── common/
-│   │       ├── poisson.py  # Poisson rate distribution generator
-│   │       └── sva.py      # Non-overlapping temporal assertion checker
-├── tests/
-│   └── test_vip_sanity.py  # Unit regression suite
-└── pyproject.toml
-```
-
----
-
-## 3. Quick Start
+On Linux x86-64 with Podman, the full script uses a disposable copy of the shared package, tests and hash-pinned wheels. The image supplies Python 3.12, cocotb and pytest. Network access is needed only to acquire the image and wheels. Point `HW_VERIFY_WHEELS` at an existing wheel directory for offline verification.
 
 ```bash
-# Install in editable mode
-pip install -e .
-
-# Run test regression
-PYTHONPATH=. pytest -v tests/
+podman pull ghcr.io/zesun33/verilog:v0.2.0
+./scripts/verify.sh
 ```
+
+Eight Python checks include four [negative and reset controls](tests/test_checkers.py). The export check verifies the public VIP symbols. Run the matching [lif-spiking-core](https://github.com/zesun33/lif-spiking-core) verification script for HDL integration. Keep the two checkouts beside each other or set `HW_VERIFICATION_ROOT` in the LIF checkout to this repository. It now requires the shared implementation. There is no silent fallback to a second scoreboard.
+
+For a local Python environment with compatible dependencies installed, `python3 -m pytest -v tests/` runs the Python checks alone. The quick script checks syntax, package files and documentation.
